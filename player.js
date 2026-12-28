@@ -3,7 +3,28 @@
 // The track list includes durations so that opening a text never downloads its audio.
 function audioTime(seconds) {
   const whole=Math.floor(seconds);
-  return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0');
+  const mins=Math.floor(whole/60);
+  const pad=n=>String(n).padStart(2,'0');
+  return (mins>=60?Math.floor(mins/60)+':'+pad(mins%60):mins)+':'+pad(whole%60);
+}
+
+const cycleRefs=['EN-091','EN-092','EN-093','EN-094','EN-095'];
+const cycleTitle='Национальный вопрос и автономия';
+
+function audioContents(ref) {
+  const sections=window.recordingSections?.[ref];
+  if (!cycleRefs.includes(ref) || !sections) return '';
+  const entries=cycleRefs.map(id=>{
+    const text='<span>'+esc(refs.get(id).title)+'</span><span>'+audioTime(tracks[id])+'</span>';
+    if (id!==ref) return '<a href="#read/'+id+'">'+text+'</a>';
+    const jumps=sections.map((s,i)=>'<button type="button" data-start="'+s+'" '+
+      'aria-label="Слушать раздел '+(i+1)+' с '+audioTime(s)+'">'+['I','II','III','IV','V'][i]+
+      ' <span>'+audioTime(s)+'</span></button>').join('');
+    return '<div aria-current="page">'+text+'</div><div class="section-jumps">'+jumps+'</div>';
+  }).join('');
+  return '<details class="cycle"><summary><span>'+cycleTitle+'</span><span>Статья '+
+    (cycleRefs.indexOf(ref)+1)+' из '+cycleRefs.length+'</span></summary>'+
+    '<nav aria-label="Статьи цикла и разделы записи">'+entries+'</nav></details>';
 }
 
 function attachPlayer(area,ref,seconds) {
@@ -12,11 +33,11 @@ function attachPlayer(area,ref,seconds) {
   const speeds=[.75,1,1.25,1.5,1.75,2];
   const choices=speeds.map(v=>'<option value="'+v+'">'+String(v).replace('.',',')+'×</option>').join('');
   area.insertAdjacentHTML('afterbegin',
-    '<section class="listening" aria-label="Аудиоверсия на русском языке">'+
+    audioContents(ref)+'<section class="listening" aria-label="Аудиоверсия на русском языке">'+
       '<audio preload="none"></audio>'+
       '<button class="listen" type="button"><span class="play-icon" aria-hidden="true"></span>'+
       '<span><strong>Слушать</strong><small>Синтез речи</small></span></button>'+
-      '<div class="timeline"><span class="elapsed"></span>'+
+      '<div class="timeline'+(seconds>=3600?' long':'')+'"><span class="elapsed"></span>'+
       '<input type="range" min="0" max="'+seconds+'" step="1" value="0" aria-label="Перемотка записи">'+
       '<span>'+audioTime(seconds)+'</span></div>'+
       '<select aria-label="Скорость воспроизведения" title="Скорость воспроизведения">'+choices+'</select>'+
@@ -53,18 +74,27 @@ function attachPlayer(area,ref,seconds) {
   const rate=storage.get('speed',1);
   speed.value=speeds.includes(rate)?rate:1;
   speed.onchange=()=>{setRate();storage.set('speed',Number(speed.value))};
-  slider.oninput=()=>{
-    position=Number(slider.value);
+  function seek(value) {
+    position=value;
     if (audio.readyState>=1) audio.currentTime=position;
     paint();
-  };
+  }
+  slider.oninput=()=>seek(Number(slider.value));
   slider.onchange=save;
-  button.onclick=()=>{
-    if (!audio.paused) {audio.pause();return}
+  function play() {
     notice.hidden=true;
     if (!audio.hasAttribute('src') || audio.error) audio.src=url;
     setRate();
     audio.play().catch(e=>{if(e.name!=='AbortError' && player.isConnected) error()});
+  }
+  button.onclick=()=>audio.paused?play():audio.pause();
+  for (const jump of $$('.section-jumps button',area)) jump.onclick=()=>{
+    seek(Number(jump.dataset.start));
+    save();
+    jump.closest('details').open=false;
+    button.focus({preventScroll:true});
+    player.scrollIntoView({block:'nearest'});
+    if (audio.paused) play();
   };
   audio.onloadedmetadata=()=>{
     if (position) audio.currentTime=Math.min(position,audio.duration);

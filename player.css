@@ -1,4 +1,4 @@
-/* Short readings */
+/* Recorded readings */
 .selection-links {display:flex; align-items:baseline; gap:0 32px; flex-wrap:wrap}
 .selection-links .icon {width:1.2em; height:1.2em}
 .audio-mark {display:inline-flex; align-items:center; gap:5px; font-size:14px; color:#962a1e; font-weight:500; margin-top:5px; line-height:1.4}
@@ -14,16 +14,34 @@
 .timeline {display:flex; align-items:center; gap:12px; flex:1; font-variant-numeric:tabular-nums; font-size:14px}
 .timeline span {flex:none; white-space:nowrap; min-width:3em}
 .timeline .elapsed {text-align:right}
+.timeline.long .elapsed {min-width:4.3em}
 .timeline input {flex:1; min-width:0; margin:0; height:36px; accent-color:var(--red); cursor:pointer}
 .listening select {padding:0 3px; border:0; background:var(--paper); font-size:15px; font-weight:550; min-height:44px; text-align:right}
 .get-audio {display:grid; place-items:center; min-width:44px; height:44px}
 .get-audio .icon {width:21px}
 .listening p {width:100%; font-size:14px; color:#98251b}
+.cycle {max-width:840px; margin:auto; border-top:1px solid var(--line); font-size:15px}
+.cycle summary,.cycle nav>a,.cycle [aria-current] {display:flex; align-items:center; gap:12px; min-height:44px; padding:8px 0}
+.cycle summary {cursor:pointer; font-weight:550; color:#962a1e; list-style:none}
+.cycle summary::-webkit-details-marker {display:none}
+.cycle summary::after {content:""; width:7px; height:7px; flex:none; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:-4px 5px 0 0}
+.cycle[open] summary::after {transform:rotate(225deg); margin-top:4px}
+.cycle span+span {margin-left:auto; font-size:14px; color:var(--muted); font-weight:400; white-space:nowrap; font-variant-numeric:tabular-nums}
+.cycle nav {padding-bottom:8px}
+.cycle nav>a,.cycle [aria-current] {border-top:1px solid var(--line)}
+.cycle [aria-current] {font-weight:550; color:#962a1e}
+.section-jumps {display:flex; flex-wrap:wrap; gap:0 18px; padding-bottom:6px; margin-top:-6px}
+.section-jumps button {display:flex; align-items:center; min-height:40px; gap:6px; font-size:14px; font-weight:550}
+.section-jumps span {text-decoration:underline; text-underline-offset:3px; font-weight:400; font-variant-numeric:tabular-nums; color:#962a1e}
 @media (hover:hover) {
+  .cycle summary:hover,.cycle nav>a:hover,.section-jumps button:hover span {color:#b42617}
   .listen:hover .play-icon {background:var(--ink)}
   .get-audio:hover,.listening select:hover {color:#b42617}
 }
-@media (max-width:680px) {
+@media (max-width:740px) {
+  .cycle {font-size:14px; line-height:1.35}
+  .cycle span+span {font-size:13px}
+  .cycle summary {gap:8px}
   .listening {gap:3px 8px; padding:10px 0 0; margin-bottom:2px}
   .timeline {order:1; flex-basis:100%}
   .timeline .elapsed {min-width:auto}
@@ -35,5 +53,5 @@
   .selection-links .under {font-size:15px; gap:7px; margin-top:23px}
 }
 @media print {
-  .listening,.audio-mark {display:none}
+  .listening,.audio-mark,.cycle {display:none}
 }

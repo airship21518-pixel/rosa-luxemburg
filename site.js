@@ -82,7 +82,8 @@ function showBooks(step=0) {
     return '<div class="feature" data-entry="'+esc(ref)+'"><a class="book" href="'+url+'" tabindex="-1" aria-hidden="true">'+art+
       '</a><div class="caption"><a href="'+url+'">'+esc(title ?? r.title)+'</a>'+bookmark(ref)+'</div>'+
       '<div class="stamp">'+esc(stamp ?? dateLabel(r.date))+'</div>'+
-      (tracks[ref]?'<a class="audio-mark" href="'+url+'">'+icon('listen')+'Слушать · '+audioTime(tracks[ref])+'</a>':'')+'</div>';
+      (tracks[ref]?'<a class="audio-mark" href="'+url+'">'+icon('listen')+'Слушать · '+
+        (ref===cycleRefs[0] && window.recordingSections?'5 статей':audioTime(tracks[ref]))+'</a>':'')+'</div>';
   }).join('');
 }
 $$('[data-step]').forEach(b=>b.onclick=()=>showBooks(Number(b.dataset.step)));
@@ -181,7 +182,8 @@ function periodKeys(date) {
 }
 const periodIndex = new Map(records.map(r=>[r.ref,periodKeys(r.date)]));
 const catalogKeys = new Map(records.map(r=>[r.ref,fold([r.title,r.original_title,recipient(r),r.ref,r.id,
-  r.country,r.kind,categories[r.category],r.date,dateLabel(r.date),...r.themes.map(t=>themes[t]),...r.topics].join(' '))]));
+  r.country,r.kind,categories[r.category],r.date,dateLabel(r.date),...r.themes.map(t=>themes[t]),...r.topics,
+  cycleRefs.includes(r.ref)?cycleTitle:''].join(' '))]));
 const extraToggle = (name,checked=false) =>
   '<label class="extras"><input type="checkbox" role="switch" name="'+name+'" value="1"'+(checked?' checked':'')+
   ' aria-label="Включить дополнительные материалы">Включить дополнительные материалы</label>';
@@ -368,7 +370,8 @@ async function drawList() {
       const place=marks && !hit && positions.get(r.ref);
       const path='#read/'+r.ref+(hit?'?hit='+encodeURIComponent(q):place?'?resume=1':'');
       const locationLabel=r.part<mainParts ? 'Том '+(r.part+1) : r.volume.split(' · ')[1];
-      const detail=[place?'Продолжить с '+Math.round(place.ratio*100)+'%':'',categories[r.category],locationLabel,
+      const detail=[place?'Продолжить с '+Math.round(place.ratio*100)+'%':'',
+        cycleRefs.includes(r.ref) && !r.title.includes(cycleTitle)?cycleTitle:categories[r.category],locationLabel,
         langs[r.lang],!isText(r)?'Без текста':!r.hasRu?'Только источник':'',
         tracks[r.ref]?'Аудио '+audioTime(tracks[r.ref]):''].filter(Boolean).join(' · ');
       return '<div class="result" data-entry="'+esc(r.ref)+'"><a href="'+esc(path)+'"><span class="time">'+esc(dateLabel(r.date))+'</span>'+
