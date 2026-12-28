@@ -11,8 +11,11 @@
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="volumes.css">
+  <link rel="stylesheet" href="player.css">
   <script defer src="data/catalog.js"></script>
   <script defer src="books.js"></script>
+  <script defer src="audio/tracks.js"></script>
+  <script defer src="player.js"></script>
   <script defer src="site.js"></script>
 </head>
 <body>
@@ -27,6 +30,7 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M1 7h22M1 17h22"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m4 4 16 16M4 20 20 4"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 2v14m-6-6 6 6 6-6M3 19v3h18v-3"/></symbol>
+  <symbol id="i-listen" viewBox="0 0 24 24"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z"/></symbol>
 </svg>
 <a href="#content" class="skip">Перейти к содержанию</a>
 <header class="masthead">
@@ -80,7 +84,10 @@
         </div>
       </div>
       <div id="shelf" aria-live="polite"></div>
-      <a class="under" href="#collection">Все тексты <svg class="icon"><use href="#i-right"/></svg></a>
+      <div class="selection-links">
+        <a class="under" href="#collection">Все тексты <svg class="icon"><use href="#i-right"/></svg></a>
+        <a class="under" href="#collection?audio=1" hidden><svg class="icon" aria-hidden="true"><use href="#i-listen"/></svg>Аудиоверсии</a>
+      </div>
     </section>
     <noscript>Для поиска и чтения на сайте включите JavaScript.</noscript>
   </div>

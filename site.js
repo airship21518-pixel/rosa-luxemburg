@@ -8,6 +8,9 @@ const fold = s => s.toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ').trim
 const langs = {de:'Немецкий',pl:'Польский',en:'Английский',ru:'Русский',sv:'Шведский',fr:'Французский'};
 const base = '';
 const {records,books,volumes} = window.edition;
+const tracks=window.recordings || {};
+const hasAudio=Object.keys(tracks).length>0;
+$('.selection-links [href="#collection?audio=1"]').hidden=!hasAudio;
 const refs = new Map(records.map(row=>[row.ref,row]));
 const home = $('#home'), view = $('#view');
 const siteTitle = document.title;
@@ -78,7 +81,8 @@ function showBooks(step=0) {
     const url = '#read/'+ref;
     return '<div class="feature" data-entry="'+esc(ref)+'"><a class="book" href="'+url+'" tabindex="-1" aria-hidden="true">'+art+
       '</a><div class="caption"><a href="'+url+'">'+esc(title ?? r.title)+'</a>'+bookmark(ref)+'</div>'+
-      '<div class="stamp">'+esc(stamp ?? dateLabel(r.date))+'</div></div>';
+      '<div class="stamp">'+esc(stamp ?? dateLabel(r.date))+'</div>'+
+      (tracks[ref]?'<a class="audio-mark" href="'+url+'">'+icon('listen')+'Слушать · '+audioTime(tracks[ref])+'</a>':'')+'</div>';
   }).join('');
 }
 $$('[data-step]').forEach(b=>b.onclick=()=>showBooks(Number(b.dataset.step)));
@@ -237,7 +241,9 @@ function listPage() {
     '<div class="filter-row">'+filters.join('')+'<button type="button" class="reset">Сбросить</button></div>'+
     (marks ? '' : '<div class="scope">'+extraToggle('extra',extras)+
       select('supplement','Область поиска',[['','Все материалы'],['only','Только дополнительные'],...supplements],
-        new URLSearchParams({supplement:section||''}))+'</div>')+'</form>'+
+        new URLSearchParams({supplement:section||''}))+
+      (hasAudio?'<label class="extras"><input type="checkbox" role="switch" name="audio" value="1"'+
+        (params.get('audio')==='1'?' checked':'')+'>С аудиоверсией</label>':'')+'</div>')+'</form>'+
     '<div class="result-bar"><output aria-live="polite"></output>'+
     select('order','Порядок',[['',marks?'Сначала добавленные недавно':'По дате'],['new','Сначала поздние'],['title','По алфавиту']],params)+
     '</div><div id="results"></div><div id="more"></div>';
@@ -308,7 +314,9 @@ async function drawList() {
   $('#filters').hidden=marks && !saved.size;
   $('.result-bar').hidden=marks && !saved.size;
   const candidates = marks ? [...saved].reverse().map(ref=>refs.get(ref)) : records;
+  const audioOnly=$('#filters [name=audio]')?.checked;
   let found = candidates.filter(r=>(!letters || isLetter(r)) &&
+    (!audioOnly || tracks[r.ref]) &&
     (extra || r.part<mainParts) && (supplement!=='only' || r.part>=mainParts) &&
     (target==='' || String(r.part)===target) && (!category || r.category===category) &&
     (!theme || r.themes.includes(theme)) && (!period || periodIndex.get(r.ref).includes(period)) &&
@@ -361,7 +369,8 @@ async function drawList() {
       const path='#read/'+r.ref+(hit?'?hit='+encodeURIComponent(q):place?'?resume=1':'');
       const locationLabel=r.part<mainParts ? 'Том '+(r.part+1) : r.volume.split(' · ')[1];
       const detail=[place?'Продолжить с '+Math.round(place.ratio*100)+'%':'',categories[r.category],locationLabel,
-        langs[r.lang],!isText(r)?'Без текста':!r.hasRu?'Только источник':''].filter(Boolean).join(' · ');
+        langs[r.lang],!isText(r)?'Без текста':!r.hasRu?'Только источник':'',
+        tracks[r.ref]?'Аудио '+audioTime(tracks[r.ref]):''].filter(Boolean).join(' · ');
       return '<div class="result" data-entry="'+esc(r.ref)+'"><a href="'+esc(path)+'"><span class="time">'+esc(dateLabel(r.date))+'</span>'+
         '<span class="result-name">'+esc(r.title)+'<small>'+esc(detail)+'</small>'+(hit?'<span class="excerpt">'+hit+'</span>':'')+'</span>'+
         '</a>'+bookmark(r.ref)+'</div>';
@@ -441,7 +450,9 @@ function setupVolumes() {
 function about() {
   view.innerHTML = heading('Об издании')+
     '<div class="about"><div><p class="lead">Мы, редакция «Левых», решили заняться составлением и переводом на русский язык полного собрания сочинений Розы Люксембург.</p>'+
-    '<p class="description">Это рабочая редакция собрания. Сверка переводов продолжается. Здесь можно читать переводы и сравнивать их с источниками. Аудиоверсии появятся позже.</p>'+
+    '<p class="description">Это рабочая редакция собрания. Сверка переводов продолжается. Здесь можно читать переводы и сравнивать их с источниками.</p>'+
+    (hasAudio?'<p><a href="#collection?audio=1">Аудиоверсии избранных текстов</a> можно слушать на сайте или скачать в MP3. '+
+      'Для озвучки русских переводов мы использовали синтез речи <a href="https://github.com/snakers4/silero-models" target="_blank" rel="noopener noreferrer">Silero</a>.</p>':'')+
     '<p class="contact">С предложениями пишите <a href="https://t.me/left_list" target="_blank" rel="noopener noreferrer">в сообщения канала «Левые»</a>.</p></div>'+
     '<aside><figure><img src="assets/pinkau.jpg" alt="Роза Люксембург"><figcaption>Роза Люксембург. Портрет работы Карла Пинкау</figcaption></figure>'+
     '<nav aria-label="Материалы издания"><a href="#volumes">Тома'+icon('right')+'</a>'+
@@ -525,6 +536,7 @@ async function read(r) {
     '<div class="notice">В этой сборке есть только сведения о тексте.</div>')+apparatus(r,d);
   area.removeAttribute('aria-busy');
   if (!isText(r)) return;
+  const stopAudio=tracks[r.ref] && attachPlayer(area,r.ref,tracks[r.ref]);
   const columns=$('.columns');
   if (r.hasRu) {
     const parts=[d.ru].flat();
@@ -571,6 +583,7 @@ async function read(r) {
     delayed=setTimeout(remember,260);
   }
   readerSession={remember,close() {
+    stopAudio?.();
     remember();
     clearTimeout(delayed);
     window.removeEventListener('scroll',onScroll);
