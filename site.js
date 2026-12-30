@@ -27,7 +27,7 @@ const storage = {
 const saved = new Set([storage.get('saved',[])].flat().filter(id=>refs.has(id)));
 const positions = new Map(Object.entries(storage.get('positions',{})).filter(([id])=>saved.has(id)));
 let readerSession;
-const isText = r => r.hasRu || r.hasSource;
+const isText = r => r.hasRu || r.hasSource || deliveredFor(r.ref).length;
 const byDate = (a,b) => a.sort.localeCompare(b.sort);
 const day = new Intl.DateTimeFormat('ru',{day:'numeric', month:'long',year:'numeric',timeZone:'UTC'});
 const month = new Intl.DateTimeFormat('ru',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -110,7 +110,11 @@ $('.menu').onclick = event=>{
   menu(opening);
   if (opening && !event.detail) $('#nav a').focus();
 };
+let audioIntent='';
 document.addEventListener('click',event=>{
+  const listen=event.target.closest('.audio-mark,.cycle a,#results a');
+  if(listen && (!listen.closest('#results') || $('#filters [name=audio]')?.checked))
+    audioIntent=listen.hash.slice(6).split('?')[0];
   if (!event.target.closest('.menu')) menu(false);
   const save = event.target.closest('[data-save]');
   if (save) {
@@ -183,7 +187,7 @@ function periodKeys(date) {
 const periodIndex = new Map(records.map(r=>[r.ref,periodKeys(r.date)]));
 const catalogKeys = new Map(records.map(r=>[r.ref,fold([r.title,r.original_title,recipient(r),r.ref,r.id,
   r.country,r.kind,categories[r.category],r.date,dateLabel(r.date),...r.themes.map(t=>themes[t]),...r.topics,
-  cycleRefs.includes(r.ref)?cycleTitle:''].join(' '))]));
+  cycleRefs.includes(r.ref)?cycleTitle:'',...deliveredFor(r.ref).map(v=>v.title)].join(' '))]));
 const extraToggle = (name,checked=false) =>
   '<label class="extras"><input type="checkbox" role="switch" name="'+name+'" value="1"'+(checked?' checked':'')+
   ' aria-label="Включить дополнительные материалы">Включить дополнительные материалы</label>';
@@ -323,11 +327,17 @@ async function drawList() {
     (target==='' || String(r.part)===target) && (!category || r.category===category) &&
     (!theme || r.themes.includes(theme)) && (!period || periodIndex.get(r.ref).includes(period)) &&
     (!lang || r.lang===lang) && (!person || recipient(r)===person));
-  const excerpts = new Map();
+  const excerpts = new Map(), hitVersion=new Map();
   if (deep) {
     status.textContent='Поиск в текстах…';
     try {
       await Promise.all([...new Set(found.map(r=>r.part))].map(loadPart));
+      const workIds=new Set(found.map(r=>r.ref));
+      const incoming=editions.filter(v=>workIds.has(v.ref));
+      for(let offset=0;offset<incoming.length;offset+=12){
+        if(token!==revision)return;
+        await Promise.all(incoming.slice(offset,offset+12).map(v=>editionFile(v.id)));
+      }
       if (token!==revision) return;
       const keep=[];
       for (let i=0;i<found.length;i++) {
@@ -336,6 +346,11 @@ async function drawList() {
         else {
           const hit = matchesText(r,q);
           if (hit) {keep.push(r); excerpts.set(r.ref,snippet(hit,q))}
+          else if(deliveredFor(r.ref).length) {
+            const v=await editionHit(r,q);
+            if(token!==revision)return;
+            if(v){keep.push(r);hitVersion.set(r.ref,v.id);excerpts.set(r.ref,snippet(v.text,q))}
+          }
         }
         if (i%80===79) {
           await new Promise(resolve=>setTimeout(resolve,0));
@@ -368,7 +383,8 @@ async function drawList() {
     area.insertAdjacentHTML('beforeend',subset.map(r=>{
       const hit=excerpts.get(r.ref);
       const place=marks && !hit && positions.get(r.ref);
-      const path='#read/'+r.ref+(hit?'?hit='+encodeURIComponent(q):place?'?resume=1':'');
+      const path='#read/'+r.ref+(hit?'?hit='+encodeURIComponent(q):place?'?resume=1':'')+
+        (hitVersion.has(r.ref)?'&edition='+hitVersion.get(r.ref):'');
       const locationLabel=r.part<mainParts ? 'Том '+(r.part+1) : r.volume.split(' · ')[1];
       const detail=[place?'Продолжить с '+Math.round(place.ratio*100)+'%':'',
         cycleRefs.includes(r.ref) && !r.title.includes(cycleTitle)?cycleTitle:categories[r.category],locationLabel,
@@ -526,99 +542,7 @@ async function read(r) {
   };
   const d=(await loadPart(r.part))[r.ref];
   if (token!==revision) return;
-  const area=$('#reading');
-  const dual=r.hasRu && r.hasSource;
-  const modes=[['ru','Русский'],['src','Источник'],['both','Оба текста']].filter(([key])=>dual || key===(r.hasRu?'ru':'src'));
-  const query=fold((params.get('hit')||'').slice(0,160));
-  let size=Number(storage.get('size',21)) || 21;
-  const readerModes=modes.map(([key,title])=>'<button data-mode="'+key+'">'+title+'</button>').join('');
-  area.innerHTML = (isText(r)?
-    '<div class="tools"><div class="modes">'+readerModes+'</div><div class="scale">'+
-    '<button aria-label="Уменьшить шрифт" data-size="-1">А−</button><button aria-label="Увеличить шрифт" data-size="1">А+</button></div>'+
-    bookmark(r.ref)+'</div><div class="columns"></div>':
-    '<div class="notice">В этой сборке есть только сведения о тексте.</div>')+apparatus(r,d);
-  area.removeAttribute('aria-busy');
-  if (!isText(r)) return;
-  const stopAudio=tracks[r.ref] && attachPlayer(area,r.ref,tracks[r.ref]);
-  const columns=$('.columns');
-  if (r.hasRu) {
-    const parts=[d.ru].flat();
-    if (parts[0]?.startsWith(r.title+'\n')) parts[0]=parts[0].slice(r.title.length+1).trimStart();
-    columns.innerHTML='<h2 class="column-label ru">Русский текст</h2><section class="prose ru" aria-label="Русский текст">'+passage(parts,query)+'</section>';
-  }
-  if (r.hasSource) columns.insertAdjacentHTML('beforeend','<h2 class="column-label src">Текст источника · '+esc(langs[r.lang]||r.lang)+'</h2>'+
-    '<section class="prose src" lang="'+esc(r.lang)+'" aria-label="Источник">'+passage([d.source],query)+'</section>');
-  function changeSize(n) {
-    size=Math.max(16,Math.min(32,n));
-    columns.style.setProperty('--size',size+'px');
-    $('[data-size="-1"]').disabled=size<=16;
-    $('[data-size="1"]').disabled=size>=32;
-    storage.set('size',size);
-  }
-  function show(mode) {
-    columns.className='columns '+mode;
-    $$('.prose',columns).forEach(col=>col.tabIndex=mode==='both'?0:-1);
-    $$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.mode)));
-  }
-  // Store the relative position only for bookmarked, single-column readings.
-  const tools=$('.tools');
-  function position() {
-    const box=columns.getBoundingClientRect();
-    if (columns.classList.contains('both') || !box.height) return 0;
-    return Math.max(0,Math.min(1,(tools.offsetHeight+18-box.top)/box.height));
-  }
-  function jump(ratio) {
-    const box=columns.getBoundingClientRect();
-    window.scrollBy(0,box.top+ratio*box.height-tools.offsetHeight-18);
-  }
-  function remember() {
-    if (!saved.has(r.ref) || !columns.isConnected) return;
-    const ratio=position();
-    if (ratio*columns.offsetHeight<80) return;
-    positions.set(r.ref,{ratio,mode:columns.classList.contains('src')?'src':'ru'});
-    storage.set('positions',Object.fromEntries(positions));
-  }
-  let delayed;
-  function onScroll() {
-    tools.style.setProperty('--read',position());
-    if (!saved.has(r.ref)) return;
-    clearTimeout(delayed);
-    delayed=setTimeout(remember,260);
-  }
-  readerSession={remember,close() {
-    stopAudio?.();
-    remember();
-    clearTimeout(delayed);
-    window.removeEventListener('scroll',onScroll);
-    window.removeEventListener('pagehide',remember);
-  }};
-  window.addEventListener('scroll',onScroll,{passive:true});
-  window.addEventListener('pagehide',remember);
-  $$('[data-size]').forEach(b=>b.onclick=()=>{
-    const ratio=position();
-    changeSize(size+Number(b.dataset.size));
-    if (ratio>0) jump(ratio);
-  });
-  $$('[data-mode]').forEach(b=>b.onclick=()=>{
-    const ratio=position();
-    const mode=b.dataset.mode;
-    if (mode==='both') remember();
-    show(mode);
-    if (ratio>0 && mode!=='both') jump(ratio);
-    if (mode==='both') {
-      for (const col of $$('.prose')) col.scrollTop=ratio*col.scrollHeight;
-      if (ratio>0) tools.scrollIntoView();
-    }
-    onScroll();
-  });
-  changeSize(size);
-  show(!r.hasRu || ($('.src mark')&&!$('.ru mark')) ? 'src':'ru');
-  const place=params.has('resume') && positions.get(r.ref);
-  if (place && modes.some(([mode])=>mode===place.mode)) {
-    show(place.mode);
-    await document.fonts.ready;
-    if (token===revision) jump(place.ratio);
-  } else if (query) $('.columns mark')?.scrollIntoView({block:'center'});
+  await mountEditions(r,d,token);
 }
 const lists = ['collection','letters','saved'];
 function route(event) {
